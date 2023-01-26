@@ -1,4 +1,4 @@
-# py5250lib
+# py5250
 
 Library for 5250 communication
 
@@ -18,17 +18,17 @@ It provides the following:
 Install and update using [pip](https://pip.pypa.io/en/stable/quickstart/):
 
 ```bash
-$ pip install -U py5250lib
+$ pip install -U py5250
 ```
 
 ## Quickstart
 
 ```python
-import py5250lib
-from py5250lib.screen import AID_KEYS
+import py5250
+from py5250.screen import AID_KEYS
 
 # Create a screen
-s = py5250lib.Screen("hostname", 23)
+s = py5250.Screen("hostname", 23)
 
 # Connect to the host
 s.connect()

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """ A Screen for the 5250 interaction """
-import collections
+import dataclasses
 import io
 import logging
 import struct
@@ -20,10 +20,16 @@ import struct
 from .connection import Connection
 from .field import Field
 
-# Record Types TODO: Do we really need this?
-GDS = collections.namedtuple(
-    "GDS", "lrl rec_type reserved var_len flags op_code"
-)
+# Record Type
+@dataclasses.dataclass
+class GDS():
+    lrl: int
+    rec_type: int
+    reserved: int
+    var_len: int
+    flags: int
+    op_code: int
+
 GDS_FORMAT = ">HHHBHB"
 
 # 5250 AID Generating Keys
