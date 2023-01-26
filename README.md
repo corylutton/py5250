@@ -2,7 +2,7 @@
 
 Library for 5250 communication
 
-py5250lib is a minimal 5250 telnet handler meant for headless operation. This
+py5250 is a minimal 5250 telnet handler meant for headless operation. This
 accesses and IBM 5250 terminal server and performs functions that terminal
 emulators do in order to communicate.
 
