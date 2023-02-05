@@ -1,5 +1,9 @@
+import logging
+
 import py5250
 from py5250.screen import AID_KEYS
+
+logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.DEBUG)
 
 # Create a screen
 s = py5250.Screen("pub400.com", 23)
@@ -8,8 +12,7 @@ s = py5250.Screen("pub400.com", 23)
 s.connect()
 
 # Read the text of the screen
-s.read()
-print(["".join(b) for b in s.buffer])
+print(s.read())
 
 # Read a section of text from the screen (row, col, length)
 # text = s.read(2, 10, 10)

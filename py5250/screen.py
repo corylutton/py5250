@@ -13,22 +13,23 @@
 # limitations under the License.
 """ A Screen for the 5250 interaction """
 import dataclasses
-import io
 import logging
 import struct
 
+from .buffer import BufReader
 from .connection import Connection
 from .field import Field
 
 # Record Type
 @dataclasses.dataclass
-class GDS():
+class GDS:
     lrl: int
     rec_type: int
     reserved: int
     var_len: int
     flags: int
     op_code: int
+
 
 GDS_FORMAT = ">HHHBHB"
 
@@ -119,14 +120,12 @@ class Screen:
 
     def __init__(self, host, port, auto_connect=False):
         """Init"""
-        self.connection = None
         self.host = host
         self.port = port
-        self.row = 24
-        self.col = 80
+        self.row = 27
+        self.col = 132
         self.buffer = self._init_buffer()
         self.fields = []
-        self.text_buf = []
         self.indicators = []
 
         if auto_connect:
@@ -137,7 +136,6 @@ class Screen:
         self.connection = Connection(self.host, self.port)
         self.buffer = self._init_buffer()
         self.fields = []
-        self.text_buf = []
         self.indicators = []
         self._load()
         logger.info("Connected to: %s", self.host)
@@ -147,10 +145,9 @@ class Screen:
         self.connection.close()
         self.buffer = self._init_buffer()
         self.fields = []
-        self.text_buf = []
         self.indicators = []
 
-    def read(self, row=None, col=None, length=None):
+    def read(self, row=0, col=0, length=0):
         """Read the whole screen or a part of it"""
         if not (row or col or length):
             buf = ""
@@ -197,17 +194,13 @@ class Screen:
         """Load the screen"""
         data = self.connection.read()
         logger.debug("Read %d", len(data))
-        self._parse_5250(data)
+        self._parse_5250(BufReader(data))
 
-    def _parse_5250(self, data):
+    def _parse_5250(self, data: BufReader):
         """Take a 5250 data stream and parse it to update the various
         fields and indicators of the screen.
         """
-        # Strip GDS Header TODO: Do we really need this as named tuple?
-        gds = GDS(*struct.unpack(GDS_FORMAT, data[:10]))
-
-        # Detail of the 5250 protocol op code instructions
-        detail = io.BufferedReader(io.BytesIO(data[10:]))
+        gds = GDS(*struct.unpack(GDS_FORMAT, data.read(10)))
 
         # Handle OP Codes
         if gds.op_code == OP_NONE:
@@ -217,7 +210,7 @@ class Screen:
         elif gds.op_code == OP_OUPUT:
             pass
         elif gds.op_code == OP_PUT_GET:
-            self._parse_op_put(detail)
+            self._parse_op_put(data)
         elif gds.op_code == OP_SAVE:
             pass
         elif gds.op_code == OP_RESTORE:
@@ -239,46 +232,37 @@ class Screen:
         else:
             logger.debug("Unknown OP: %s", gds.op_code)
 
-        # Close our buffer
-        detail.close()
-
-    def _parse_op_put(self, data):
+    def _parse_op_put(self, data: BufReader):
         """Parse a put/get operation.
 
         The data parameter should be an open bytes IO object so we can
         go through each byte of the operation easily.
         """
-        # TODO: perhaps it is easier to just use an index into the
-        # byte string?  If so then we can easily just pass a bytestring...
-        # Perhaps a BufferedReader is better?  Peek/read?
         while True:
-            c = data.read(1)
+            c = data.read_int(1)
 
             # Exit if no more data before taking the byte
-            if c == b"":
+            if not c:
                 break
-            c = c[0]
 
             # Check for CMD Escapes
             if c == CMD_ESC:
                 logger.debug("New Command")
-                cmd = data.read(1)
-                if cmd == b"":
+                cmd = data.read_int(1)
+                if not cmd:
                     break
-                cmd = cmd[0]
 
                 if cmd == CMD_WRITE_DISPLAY:
                     logger.debug("-Write to display")
                     _ = data.read(2)
-                    oc = data.read(1)
+                    oc = data.read_int(1)
 
                     # Process all the order commands in the
                     # write display block
-                    while oc and not oc[0] == CMD_ESC:
-                        oc = oc[0]
+                    while oc and not oc == CMD_ESC:
                         if oc == OC_START_HEADER:
                             logger.debug("--Start of header")
-                            length = data.read(1)[0]
+                            length = data.read_int(1)
                             _ = data.read(length)
                         elif oc == OC_REPEAT_ADDRESS:
                             logger.debug("--Repeat to address")
@@ -293,18 +277,18 @@ class Screen:
                             logger.debug("--Start of field")
                         elif oc == OC_CLEAR_ALTERNATE:
                             logger.debug("--Clear Alternate")
-                            alt = data.read(1)[0]
+                            alt = data.read_int(1)
                             if alt == 0x00:
                                 self.row = 27
                                 self.col = 132
 
                         # Check to make sure we are not hitting a new cmd
-                        oc = data.peek(1)
-                        if oc and oc[0] == CMD_ESC:
+                        oc = data.peek_int(1)
+                        if oc and oc == CMD_ESC:
                             break
 
                         # Read the next
-                        oc = data.read(1)
+                        oc = data.read_int(1)
                 elif cmd == CMD_CLEAR_UNIT:
                     logger.debug("-Clear Unit")
                     self.buffer = self._init_buffer()
@@ -316,50 +300,51 @@ class Screen:
                     self._write_query()
                     break
 
-    def _parse_row_col(self, data):
+    def _parse_row_col(self, data: BufReader):
         """Get the row, col information"""
-        row = data.read(1)[0]
-        col = data.read(1)[0]
+        row = data.read_int(1)
+        col = data.read_int(1)
 
         return row, col
 
-    def _parse_sba(self, data):
+    def _parse_sba(self, data: BufReader):
         """Parse the set buffer address"""
         logger.debug("--Set Buffer Address")
         row, col = self._parse_row_col(data)
 
         # Here we find out if we have a field definition
-        field = data.read(1)[0]
+        field = data.read_int(1)
 
         if field == OC_START_FIELD:
             logger.debug("---Field")
             f1, f2, attrib, length = self._parse_start_field(data)
-            # self.fields.append(Field(row, col, *sf))
+            self.fields.append(Field(row, col, f1, f2, attrib, length, ""))
+            return
 
         logger.debug("---RepeatedText %d", field)
         text = self._parse_string(data)
-        self.text_buf.append((row, col, text))
         self._write_screen(row, col, text)
 
-        if field == OC_START_FIELD:
-            self.fields.append(Field(row, col, f1, f2, attrib, length, text))
+        return
 
-    def _parse_start_field(self, data):
+    def _parse_start_field(self, data: BufReader):
         """Parse a start field command"""
-        format1 = data.read(1)[0]
-        format2 = data.read(1)[0]
-        attrib = data.read(1)[0]
-        length = int.from_bytes(data.read(2), byteorder="big")
+        format1 = data.read(1)
+        format2 = data.read(1)
+        attrib = data.read(1)
+        length = data.read_int(2)
 
         return (format1, format2, attrib, length)
 
-    def _parse_string(self, data):
+    def _parse_string(self, data: BufReader):
         """Parse Get a string and convert to ASCII"""
         buf = b""
-        c = data.peek(1)[0]
-        while c and c > 0x1F:
-            buf += data.read(1)
-            c = data.peek(1)[0]
+        c = data.read_int(1)
+
+        # Note that strings end with 0x20 EBCDIC
+        while c and c > 0x20:
+            buf += int.to_bytes(c, 1, "big")
+            c = data.read_int(1)
 
         if c:
             logger.debug("String parse: %d", c)
