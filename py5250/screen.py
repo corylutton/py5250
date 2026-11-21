@@ -11,7 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-""" A Screen for the 5250 interaction """
+"""A Screen for the 5250 interaction"""
+
 import dataclasses
 import logging
 import struct
@@ -19,6 +20,7 @@ import struct
 from .buffer import BufReader
 from .connection import Connection
 from .field import Field
+
 
 # Record Type
 @dataclasses.dataclass
