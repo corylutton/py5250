@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "py5250"
+dynamic = ["version"]
+authors = [{name = "Cory Lutton", email = "cory.lutton@gmail.com"}]
+description = "A headless interface to a 5250 server"
+readme = {file = "README.md", content-type = "text/x-markdown"}
+requires-python = ">=3.2"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/corylutton/py5250"
+
+[tool.setuptools.dynamic]
+version = {attr = "py5250.__version__"}
+
+[tool.setuptools.packages.find]
+exclude = ["tests", "tests.*"]
+namespaces = false
