@@ -3,7 +3,7 @@ import logging
 import py5250
 from py5250.screen import AID_KEYS
 
-logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.DEBUG)
+logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.DEBUG)
 
 # Create a screen
 s = py5250.Screen("pub400.com", 23)
