@@ -32,12 +32,48 @@ TN_WONT = 0xFC  # Command WONT
 TN_WILL = 0xFB  # Command WILL
 TN_SE = 0xF0  # Subnegotiation End
 TN_SB = 0xFA  # Subnegotiation Begin
+TN_GA = 0xF9  # Go Ahead
+TN_EL = 0xF8  # Erase Line
+TN_EC = 0xF7  # Erase Character
+TN_AYT = 0xF6  # Are You There
+TN_AO = 0xF5  # Abort Output
+TN_IP = 0xF4  # Interrupt Process
+TN_BRK = 0xF3  # Break
+TN_DM = 0xF2  # Data Mark
+TN_NOP = 0xF1  # No Operation
+TN_EOR_COMMAND = 0xEF  # IAC EOR command
+TN_ABORT = 0xEE  # Abort
+TN_SUSP = 0xED  # Suspend
+TN_EOF = 0xEC  # End of File
 
 # Telnet 5250 Negotiation Options
+TN_EOR = 0x19  # End of Record
 TN_NEW_ENV = 0x27  # New Environment
 TN_TERM_TYPE = 0x18  # Terminal Type
+TN_BINARY = 0x00  # Transmit Binary
+TN_ECHO = 0x01  # Echo
+TN_SUPPRESS_GO_AHEAD = 0x03  # Suppress Go Ahead
+
+# Descriptive aliases matching the RFC option names
+TN_NEW_ENVIRON = TN_NEW_ENV
+TN_TERMINAL_TYPE = TN_TERM_TYPE
+TN_TRANSMIT_BINARY = TN_BINARY
+TN_END_OF_RECORD = TN_EOR
+TN_EOR_OPTION = TN_EOR
+
 TN_TERM_STRING = "IBM-3477-FC"  # Terminal String
-TN_TERM_QUAL = 0x00  # Terminal Qualifier
+TN_TERM_IS = 0x00  # Terminal Type IS
+TN_TERM_SEND = 0x01  # Terminal Type SEND
+TN_TERM_QUAL = TN_TERM_IS  # Backwards-compatible name
+
+# New Environment subnegotiation codes (RFC 1572)
+TN_NEW_ENV_IS = 0x00
+TN_NEW_ENV_SEND = 0x01
+TN_NEW_ENV_INFO = 0x02
+TN_NEW_ENV_VAR = 0x00
+TN_NEW_ENV_VALUE = 0x01
+TN_NEW_ENV_ESC = 0x02
+TN_NEW_ENV_USERVAR = 0x03
 
 logger = logging.getLogger(__name__)
 
@@ -109,13 +145,18 @@ class Connection:
         # Handle the IAC commands and options
         response = b""
         if cmd == TN_DO:
-            if opt == TN_NEW_ENV:
-                # We can probably avoid doing environment
+            if opt in (TN_BINARY, TN_EOR, TN_TERM_TYPE):
+                response = encode((TN_IAC, TN_WILL, opt))
+            elif opt == TN_NEW_ENV:
+                # Environment variables are not needed for 5250 mode.
                 response = encode((TN_IAC, TN_WONT, opt))
             else:
-                response = encode((TN_IAC, TN_WILL, opt))
+                response = encode((TN_IAC, TN_WONT, opt))
         elif cmd == TN_WILL:
-            response = encode((TN_IAC, TN_DO, opt))
+            if opt in (TN_BINARY, TN_EOR, TN_TERM_TYPE):
+                response = encode((TN_IAC, TN_DO, opt))
+            else:
+                response = encode((TN_IAC, TN_DONT, opt))
         elif cmd == TN_WONT:
             response = encode((TN_IAC, TN_DONT, opt))
         # Handle sub options
